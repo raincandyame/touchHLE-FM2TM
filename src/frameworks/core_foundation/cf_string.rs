@@ -17,7 +17,7 @@ use crate::dyld::{export_c_func, FunctionExports};
 use crate::frameworks::foundation::{ns_string, unichar, NSNotFound, NSRange, NSUInteger};
 use crate::libc::string::strlen;
 use crate::mem::{ConstPtr, GuestUSize, MutPtr};
-use crate::objc::{id, msg, msg_class};
+use crate::objc::{id, msg, msg_class, release};
 use crate::Environment;
 
 pub type CFStringRef = super::CFTypeRef;
@@ -39,6 +39,24 @@ fn CFStringAppend(
     appended_string: CFStringRef,
 ) {
     msg![env; the_string appendString:appended_string]
+}
+
+fn CFStringAppendCharacters(
+    env: &mut Environment,
+    string: CFMutableStringRef,
+    chars: ConstPtr<unichar>,
+    num_chars: CFIndex,
+) {
+    let length = NSUInteger::try_from(num_chars).unwrap();
+    if length == 0 {
+        return;
+    }
+
+    // The buffer contains native UTF-16 code units with no encoding marker.
+    let code_units = (0..length).map(|index| env.mem.read(chars + index)).collect();
+    let to_append = ns_string::from_u16_vec(env, code_units);
+    CFStringAppend(env, string, to_append);
+    release(env, to_append);
 }
 
 fn CFStringAppendCString(
@@ -446,6 +464,7 @@ fn CFStringNormalize(
 
 pub const FUNCTIONS: FunctionExports = &[
     export_c_func!(CFStringAppend(_, _)),
+    export_c_func!(CFStringAppendCharacters(_, _, _)),
     export_c_func!(CFStringAppendCString(_, _, _)),
     export_c_func!(CFStringAppendFormat(_, _, _, _)),
     export_c_func!(CFStringConvertEncodingToNSStringEncoding(_)),

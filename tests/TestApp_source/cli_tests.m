@@ -3188,6 +3188,29 @@ int test_CFMutableString() {
   return 0;
 }
 
+int test_CFStringAppendCharacters() {
+  CFMutableStringRef string = CFStringCreateMutable(NULL, 0);
+  const UniChar first[] = {'A'};
+  const UniChar rest[] = {0xfffe, 0, 0xd83d, 0xde80, 'X'};
+  CFStringAppendCharacters(string, first, 1);
+  CFStringAppendCharacters(string, rest, 4);
+  CFStringAppendCharacters(string, NULL, 0);
+
+  const UniChar expected[] = {'A', 0xfffe, 0, 0xd83d, 0xde80};
+  int result = 0;
+  if (CFStringGetLength(string) != 5) {
+    result = -1;
+  } else {
+    for (CFIndex i = 0; i < 5; i++) {
+      if (CFStringGetCharacterAtIndex(string, i) != expected[i]) {
+        result = -1;
+      }
+    }
+  }
+  CFRelease(string);
+  return result;
+}
+
 int test_fwrite() {
   FILE *some_file = fopen("TestApp", "r");
   size_t res = fwrite(NULL, 1, 1, some_file);
@@ -6701,6 +6724,7 @@ struct {
     FUNC_DEF(test_strcspn),
     FUNC_DEF(test_mbstowcs),
     FUNC_DEF(test_CFMutableString),
+    FUNC_DEF(test_CFStringAppendCharacters),
     FUNC_DEF(test_fwrite),
     FUNC_DEF(test_flockfile_basic),
     FUNC_DEF(test_flockfile_recursive),
