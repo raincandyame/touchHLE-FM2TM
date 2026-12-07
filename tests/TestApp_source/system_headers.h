@@ -69,6 +69,7 @@ static inline NSRange NSMakeRange(NSUInteger loc, NSUInteger len) {
 
 @interface NSArray<ObjectType> : NSObject
 + (instancetype)array;
++ (instancetype)arrayWithObject:(ObjectType)object;
 + (instancetype)arrayWithObjects:(ObjectType)firstObj, ...;
 - (instancetype)initWithObjects:(ObjectType)firstObj, ...;
 - (NSUInteger)count;

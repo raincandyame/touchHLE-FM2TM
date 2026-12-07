@@ -6427,6 +6427,16 @@ int test_NSNotificationCenter_addObserver_nilName_removeObserver() {
   return 0;
 }
 
+int test_NSMutableArray_arrayWithObject() {
+  NSAutoreleasePool *pool = [NSAutoreleasePool new];
+  NSMutableArray *array = [NSMutableArray arrayWithObject:@1];
+  [array addObject:@2];
+  NSArray *expected = [NSArray arrayWithObjects:@1, @2, nil];
+  BOOL matches = [array isEqualToArray:expected];
+  [pool drain];
+  return matches ? 0 : -1;
+}
+
 int test_NSMutableArray_removeObjectsInArray_otherArray() {
   NSAutoreleasePool *pool = [NSAutoreleasePool new];
 
@@ -6791,6 +6801,7 @@ struct {
     FUNC_DEF(test_NSNotificationCenter_addObserver_nilName_withObject),
     FUNC_DEF(test_NSNotificationCenter_addObserver_nilName_removeObserver),
     FUNC_DEF(test_NSMutableArray_removeObjectsInArray_otherArray),
+    FUNC_DEF(test_NSMutableArray_arrayWithObject),
     FUNC_DEF(test_malloc_zone_basic),
     FUNC_DEF(test_malloc_zone_struct_dispatch),
     FUNC_DEF(test_fcvt),

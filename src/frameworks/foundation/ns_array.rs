@@ -280,6 +280,12 @@ pub const CLASSES: ClassExports = objc_classes! {
     autorelease(env, new)
 }
 
++ (id)arrayWithObject:(id)object {
+    let array: id = msg![env; this array];
+    () = msg![env; array addObject:object];
+    array
+}
+
 + (id)arrayWithObjects:(id)firstObj, ...args {
     retain(env, firstObj);
     let mut objects = vec![firstObj];

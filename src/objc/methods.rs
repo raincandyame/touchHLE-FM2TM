@@ -187,17 +187,20 @@ impl ObjC {
     /// Checks if the provided class has a method in its class chain (that is
     /// to say, objects of the given class respond to a selector).
     pub fn class_has_method(&self, class: Class, sel: SEL) -> bool {
-        let mut class = class;
+        self.class_lookup_method(class, sel).is_some()
+    }
+
+    pub fn class_lookup_method(&self, mut class: Class, sel: SEL) -> Option<&IMP> {
         loop {
             let &ClassHostObject {
                 superclass,
                 ref methods,
                 ..
             } = self.borrow(class);
-            if methods.contains_key(&sel) {
-                return true;
+            if let Some(method) = methods.get(&sel) {
+                return Some(method);
             } else if superclass == nil {
-                return false;
+                return None;
             } else {
                 class = superclass;
             }
