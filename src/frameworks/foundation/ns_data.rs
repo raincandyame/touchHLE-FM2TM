@@ -218,6 +218,14 @@ pub const CLASSES: ClassExports = objc_classes! {
     env.objc.borrow::<NSDataHostObject>(this).length
 }
 
+- (id)subdataWithRange:(NSRange)range {
+    let bytes: ConstVoidPtr = msg![env; this bytes];
+    let length: NSUInteger = msg![env; this length];
+    assert!(range.location <= length && range.length <= length - range.location);
+    let start = (bytes.cast::<u8>() + range.location).cast_void();
+    msg_class![env; NSData dataWithBytes:start length:(range.length)]
+}
+
 - (bool)isEqualToData:(id)other {
     // FIXME: Avoid allocation
     let a = to_rust_slice(env, this).to_owned();

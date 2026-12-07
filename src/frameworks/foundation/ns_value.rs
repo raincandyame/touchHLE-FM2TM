@@ -5,13 +5,14 @@
  */
 //! The `NSValue` class cluster, including `NSNumber`.
 
-use super::ns_string::{from_rust_ordering, from_rust_string};
+use super::ns_string::{from_rust_ordering, from_rust_string, to_rust_string};
 use super::{
     _nib_archive_decoder, ns_keyed_unarchiver, NSComparisonResult, NSOrderedSame, NSUInteger,
 };
 use crate::frameworks::core_foundation::cf_number::{
-    kCFNumberCharType, kCFNumberFloat32Type, kCFNumberFloatType, kCFNumberIntType,
-    kCFNumberSInt16Type, kCFNumberSInt32Type, kCFNumberSInt8Type, kCFNumberShortType, CFNumberType,
+    kCFNumberCharType, kCFNumberDoubleType, kCFNumberFloat32Type, kCFNumberFloat64Type,
+    kCFNumberFloatType, kCFNumberIntType, kCFNumberLongLongType, kCFNumberSInt16Type,
+    kCFNumberSInt32Type, kCFNumberSInt64Type, kCFNumberSInt8Type, kCFNumberShortType, CFNumberType,
 };
 use crate::frameworks::core_graphics::{CGPoint, CGRect, CGSize};
 use crate::frameworks::foundation::ns_keyed_archiver::get_value_to_encode_for_current_key;
@@ -532,10 +533,44 @@ pub const CLASSES: ClassExports = objc_classes! {
 
 @end
 
+@implementation NSDecimalNumber: NSNumber
+
++ (id)decimalNumberWithString:(id)string {
+    // Use NSNumber's double representation for guest apps that consume the
+    // result as a primitive number. Decimal arithmetic is not implemented.
+    let value = if string == nil {
+        f64::NAN
+    } else {
+        to_rust_string(env, string).trim().parse().unwrap_or(f64::NAN)
+    };
+    msg![env; this numberWithDouble:value]
+}
+
+@end
+
 };
+
+pub fn cf_number_type(env: &Environment, number: id) -> CFNumberType {
+    match env.objc.borrow::<NSNumberHostObject>(number) {
+        NSNumberHostObject::Bool(_) | NSNumberHostObject::Char(_) => kCFNumberCharType,
+        NSNumberHostObject::Short(_) | NSNumberHostObject::UnsignedShort(_) => kCFNumberShortType,
+        NSNumberHostObject::Int(_) | NSNumberHostObject::UnsignedInt(_) => kCFNumberIntType,
+        NSNumberHostObject::LongLong(_) | NSNumberHostObject::UnsignedLongLong(_) => {
+            kCFNumberLongLongType
+        }
+        NSNumberHostObject::Float(_) => kCFNumberFloatType,
+        NSNumberHostObject::Double(_) => kCFNumberDoubleType,
+    }
+}
 
 pub fn is_conversion_lossless(env: &mut Environment, this: id, type_: CFNumberType) -> bool {
     let num = env.objc.borrow::<NSNumberHostObject>(this);
+    if num.as_double().is_nan() {
+        return matches!(
+            type_,
+            kCFNumberFloat32Type | kCFNumberFloat64Type | kCFNumberFloatType | kCFNumberDoubleType
+        );
+    }
     let num2: id = match type_ {
         kCFNumberSInt32Type | kCFNumberIntType => {
             let val: i32 = num.as_int();
@@ -544,6 +579,14 @@ pub fn is_conversion_lossless(env: &mut Environment, this: id, type_: CFNumberTy
         kCFNumberFloat32Type | kCFNumberFloatType => {
             let val: f32 = num.as_float();
             msg_class![env; NSNumber numberWithFloat:val]
+        }
+        kCFNumberFloat64Type | kCFNumberDoubleType => {
+            let val = num.as_double();
+            msg_class![env; NSNumber numberWithDouble:val]
+        }
+        kCFNumberSInt64Type | kCFNumberLongLongType => {
+            let val = num.as_long_long();
+            msg_class![env; NSNumber numberWithLongLong:val]
         }
         kCFNumberSInt16Type | kCFNumberShortType => {
             let val: i16 = num.as_short();

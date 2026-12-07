@@ -59,18 +59,17 @@ pub fn CGBitmapContextCreate(
         _ => unimplemented!("support other color spaces"),
     };
 
-    let (data, data_is_owned, bytes_per_row) = if data.is_null() {
-        let bytes_per_row = if bytes_per_row == 0 {
-            width.checked_mul(component_count).unwrap()
-        } else {
-            bytes_per_row
-        };
-        let total_size = bytes_per_row.checked_mul(height).unwrap();
-        let data = env.mem.alloc(total_size);
-        (data, true, bytes_per_row)
+    let bytes_per_row = if bytes_per_row == 0 {
+        width.checked_mul(component_count).unwrap()
     } else {
-        assert!(bytes_per_row != 0);
-        (data, false, bytes_per_row)
+        bytes_per_row
+    };
+
+    let (data, data_is_owned) = if data.is_null() {
+        let total_size = bytes_per_row.checked_mul(height).unwrap();
+        (env.mem.alloc(total_size), true)
+    } else {
+        (data, false)
     };
 
     let host_object = CGContextHostObject {

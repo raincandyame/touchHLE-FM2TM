@@ -561,6 +561,17 @@ pub const CLASSES: ClassExports = objc_classes! {
     autorelease(env, new)
 }
 
+- (())removeObjectsForKeys:(id)keys {
+    let enumerator: id = msg![env; keys objectEnumerator];
+    loop {
+        let key: id = msg![env; enumerator nextObject];
+        if key == nil {
+            break;
+        }
+        () = msg![env; this removeObjectForKey:key];
+    }
+}
+
 // These probably comes from some category related to plists.
 - (id)initWithContentsOfFile:(id)path { // NSString*
     release(env, this);

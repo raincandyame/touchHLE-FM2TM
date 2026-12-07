@@ -153,6 +153,27 @@ pub const CLASSES: ClassExports = objc_classes! {
     retain(env, this)
 }
 
+- (id)initWithArray:(id)array copyItems:(bool)copy_items {
+    if !copy_items {
+        return msg![env; this initWithArray:array];
+    }
+
+    let copies: id = msg_class![env; NSMutableArray new];
+    let enumerator: id = msg![env; array objectEnumerator];
+    loop {
+        let item: id = msg![env; enumerator nextObject];
+        if item == nil {
+            break;
+        }
+        let copy: id = msg![env; item copy];
+        () = msg![env; copies addObject:copy];
+        release(env, copy);
+    }
+    let result: id = msg![env; this initWithArray:copies];
+    release(env, copies);
+    result
+}
+
 - (NSUInteger)indexOfObject:(id)object {
     let count: NSUInteger = msg![env; this count];
     for i in 0..count {

@@ -4647,6 +4647,29 @@ int test_CFURL() {
   return 0;
 }
 
+int test_CFNumberStorage() {
+  SInt64 large = 9007199254740993LL;
+  SInt64 large_result = 0;
+  CFNumberRef integer = CFNumberCreate(NULL, kCFNumberSInt64Type, &large);
+  BOOL integer_matches = !CFNumberIsFloatType(integer) &&
+                         CFNumberGetByteSize(integer) == sizeof(large) &&
+                         CFNumberGetValue(integer, CFNumberGetType(integer),
+                                          &large_result) &&
+                         large_result == large;
+  CFRelease(integer);
+
+  double fraction = 0.125;
+  double fraction_result = 0;
+  CFNumberRef real = CFNumberCreate(NULL, kCFNumberDoubleType, &fraction);
+  BOOL real_matches = CFNumberIsFloatType(real) &&
+                      CFNumberGetByteSize(real) == sizeof(fraction) &&
+                      CFNumberGetValue(real, CFNumberGetType(real),
+                                       &fraction_result) &&
+                      fraction_result == fraction;
+  CFRelease(real);
+  return integer_matches && real_matches ? 0 : -1;
+}
+
 int test_CFNumberCompare_simple() {
   float a = 3.333;
   CFNumberRef aa = CFNumberCreate(NULL, 5, &a); // kCFNumberFloat32Type
@@ -6772,6 +6795,7 @@ struct {
     FUNC_DEF(test_inet_ntop),
     FUNC_DEF(test_inet_pton),
     FUNC_DEF(test_CFURL),
+    FUNC_DEF(test_CFNumberStorage),
     FUNC_DEF(test_CFNumberCompare_simple),
     FUNC_DEF(test_CFNumberCompare_extended),
     FUNC_DEF(test_memset_pattern),

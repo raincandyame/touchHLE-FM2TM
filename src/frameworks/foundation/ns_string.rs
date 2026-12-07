@@ -1696,7 +1696,7 @@ fn data_using_encoding_lossy_inner(
         assert!(string.as_bytes().iter().all(|byte| byte.is_ascii()));
     }
     let c_string = env.mem.alloc_and_write_cstr(string.as_bytes());
-    let length: NSUInteger = (string.len() + 1).try_into().unwrap();
+    let length: NSUInteger = string.len().try_into().unwrap();
 
     msg_class![env; NSData dataWithBytesNoCopy:(c_string.cast_void()) length:length]
 }
