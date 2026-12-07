@@ -7,19 +7,7 @@ use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-// adapted from `assert_cmd` crate
-fn target_dir() -> PathBuf {
-    env::current_exe()
-        .ok()
-        .map(|mut path| {
-            path.pop();
-            if path.ends_with("deps") {
-                path.pop();
-            }
-            path
-        })
-        .unwrap()
-}
+const TOUCHHLE_BINARY: &str = env!("CARGO_BIN_EXE_touchHLE");
 
 // https://stackoverflow.com/a/35907071/2241008
 fn find_subsequence(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -188,9 +176,7 @@ fn run_test_app(
         sources.iter().chain(cpp_objects.iter()),
         extra_compile_args,
     )?;
-    let binary_name = "touchHLE";
-    let binary_path = target_dir().join(format!("{}{}", binary_name, env::consts::EXE_SUFFIX));
-    let mut cmd = Command::new(binary_path);
+    let mut cmd = Command::new(TOUCHHLE_BINARY);
     let output = cmd
         .arg(test_app_path)
         // headless mode avoids a distracting window briefly appearing during
@@ -272,9 +258,7 @@ fn test_app() -> Result<(), Box<dyn Error>> {
     let symbols_path = stubs_dir.join("SYMBOLS.txt");
     let dump_file_option = format!("--dump-file={}", symbols_path.to_str().unwrap());
     let dump_run_args = ["--dump=symbols", dump_file_option.as_str(), "--headless"];
-    let binary_name = "touchHLE";
-    let binary_path = target_dir().join(format!("{}{}", binary_name, env::consts::EXE_SUFFIX));
-    let mut cmd = Command::new(binary_path);
+    let mut cmd = Command::new(TOUCHHLE_BINARY);
     let output = cmd
         .args(dump_run_args)
         .output()

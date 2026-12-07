@@ -3188,6 +3188,29 @@ int test_CFMutableString() {
   return 0;
 }
 
+int test_CFStringAppendCharacters() {
+  CFMutableStringRef string = CFStringCreateMutable(NULL, 0);
+  const UniChar first[] = {'A'};
+  const UniChar rest[] = {0xfffe, 0, 0xd83d, 0xde80, 'X'};
+  CFStringAppendCharacters(string, first, 1);
+  CFStringAppendCharacters(string, rest, 4);
+  CFStringAppendCharacters(string, NULL, 0);
+
+  const UniChar expected[] = {'A', 0xfffe, 0, 0xd83d, 0xde80};
+  int result = 0;
+  if (CFStringGetLength(string) != 5) {
+    result = -1;
+  } else {
+    for (CFIndex i = 0; i < 5; i++) {
+      if (CFStringGetCharacterAtIndex(string, i) != expected[i]) {
+        result = -1;
+      }
+    }
+  }
+  CFRelease(string);
+  return result;
+}
+
 int test_fwrite() {
   FILE *some_file = fopen("TestApp", "r");
   size_t res = fwrite(NULL, 1, 1, some_file);
@@ -4622,6 +4645,29 @@ int test_CFURL() {
     return res - 20;
   }
   return 0;
+}
+
+int test_CFNumberStorage() {
+  SInt64 large = 9007199254740993LL;
+  SInt64 large_result = 0;
+  CFNumberRef integer = CFNumberCreate(NULL, kCFNumberSInt64Type, &large);
+  BOOL integer_matches = !CFNumberIsFloatType(integer) &&
+                         CFNumberGetByteSize(integer) == sizeof(large) &&
+                         CFNumberGetValue(integer, CFNumberGetType(integer),
+                                          &large_result) &&
+                         large_result == large;
+  CFRelease(integer);
+
+  double fraction = 0.125;
+  double fraction_result = 0;
+  CFNumberRef real = CFNumberCreate(NULL, kCFNumberDoubleType, &fraction);
+  BOOL real_matches = CFNumberIsFloatType(real) &&
+                      CFNumberGetByteSize(real) == sizeof(fraction) &&
+                      CFNumberGetValue(real, CFNumberGetType(real),
+                                       &fraction_result) &&
+                      fraction_result == fraction;
+  CFRelease(real);
+  return integer_matches && real_matches ? 0 : -1;
 }
 
 int test_CFNumberCompare_simple() {
@@ -6404,6 +6450,16 @@ int test_NSNotificationCenter_addObserver_nilName_removeObserver() {
   return 0;
 }
 
+int test_NSMutableArray_arrayWithObject() {
+  NSAutoreleasePool *pool = [NSAutoreleasePool new];
+  NSMutableArray *array = [NSMutableArray arrayWithObject:@1];
+  [array addObject:@2];
+  NSArray *expected = [NSArray arrayWithObjects:@1, @2, nil];
+  BOOL matches = [array isEqualToArray:expected];
+  [pool drain];
+  return matches ? 0 : -1;
+}
+
 int test_NSMutableArray_removeObjectsInArray_otherArray() {
   NSAutoreleasePool *pool = [NSAutoreleasePool new];
 
@@ -6701,6 +6757,7 @@ struct {
     FUNC_DEF(test_strcspn),
     FUNC_DEF(test_mbstowcs),
     FUNC_DEF(test_CFMutableString),
+    FUNC_DEF(test_CFStringAppendCharacters),
     FUNC_DEF(test_fwrite),
     FUNC_DEF(test_flockfile_basic),
     FUNC_DEF(test_flockfile_recursive),
@@ -6738,6 +6795,7 @@ struct {
     FUNC_DEF(test_inet_ntop),
     FUNC_DEF(test_inet_pton),
     FUNC_DEF(test_CFURL),
+    FUNC_DEF(test_CFNumberStorage),
     FUNC_DEF(test_CFNumberCompare_simple),
     FUNC_DEF(test_CFNumberCompare_extended),
     FUNC_DEF(test_memset_pattern),
@@ -6767,6 +6825,7 @@ struct {
     FUNC_DEF(test_NSNotificationCenter_addObserver_nilName_withObject),
     FUNC_DEF(test_NSNotificationCenter_addObserver_nilName_removeObserver),
     FUNC_DEF(test_NSMutableArray_removeObjectsInArray_otherArray),
+    FUNC_DEF(test_NSMutableArray_arrayWithObject),
     FUNC_DEF(test_malloc_zone_basic),
     FUNC_DEF(test_malloc_zone_struct_dispatch),
     FUNC_DEF(test_fcvt),

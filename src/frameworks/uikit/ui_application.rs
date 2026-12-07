@@ -6,7 +6,10 @@
 //! `UIApplication` and `UIApplicationMain`.
 
 use super::ui_device::*;
+use super::ui_screen::STATUS_BAR_HEIGHT;
 use crate::dyld::{export_c_func, ConstantExports, FunctionExports, HostConstant};
+use crate::frameworks::core_graphics::cg_geometry::CGRectZero;
+use crate::frameworks::core_graphics::{CGPoint, CGRect, CGSize};
 use crate::frameworks::foundation::ns_string::{from_rust_string, get_static_str};
 use crate::frameworks::foundation::{ns_array, ns_string, NSInteger, NSUInteger};
 use crate::mem::MutPtr;
@@ -96,6 +99,29 @@ pub const CLASSES: ClassExports = objc_classes! {
 - (bool)isStatusBarHidden {
     env.framework_state.uikit.ui_application.status_bar_hidden
 }
+
+- (CGRect)statusBarFrame {
+    if env.framework_state.uikit.ui_application.status_bar_hidden {
+        return CGRectZero;
+    }
+
+    // UIScreen coordinates are in portrait orientation on iPhone OS.
+    let screen: id = msg_class![env; UIScreen mainScreen];
+    let bounds: CGRect = msg![env; screen bounds];
+    let CGSize { width, height } = bounds.size;
+    let bar = STATUS_BAR_HEIGHT;
+    let (x, y, width, height) = match env.window().current_rotation() {
+        DeviceOrientation::Portrait => (0.0, 0.0, width, bar),
+        DeviceOrientation::PortraitUpsideDown => (0.0, height - bar, width, bar),
+        DeviceOrientation::LandscapeLeft => (width - bar, 0.0, bar, height),
+        DeviceOrientation::LandscapeRight => (0.0, 0.0, bar, height),
+    };
+    CGRect {
+        origin: CGPoint { x, y },
+        size: CGSize { width, height },
+    }
+}
+
 - (())setStatusBarHidden:(bool)hidden {
     env.framework_state.uikit.ui_application.status_bar_hidden = hidden;
 }

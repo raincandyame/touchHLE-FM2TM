@@ -179,6 +179,18 @@ fn NSStringFromRange(env: &mut Environment, range: NSRange) -> id {
     ns_string::from_rust_string(env, string)
 }
 
+fn NSIntersectionRange(_env: &mut Environment, a: NSRange, b: NSRange) -> NSRange {
+    let start = a.location.max(b.location);
+    let length = a
+        .length
+        .saturating_sub(start - a.location)
+        .min(b.length.saturating_sub(start - b.location));
+    NSRange {
+        location: if length == 0 { 0 } else { start },
+        length,
+    }
+}
+
 pub type NSComparisonResult = NSInteger;
 pub const NSOrderedAscending: NSComparisonResult = -1;
 pub const NSOrderedSame: NSComparisonResult = 0;
@@ -204,4 +216,7 @@ fn hash_helper<T: std::hash::Hash>(hashable: &T) -> NSUInteger {
     (hash_u64 as u32) ^ ((hash_u64 >> 32) as u32)
 }
 
-const FUNCTIONS: FunctionExports = &[export_c_func!(NSStringFromRange(_))];
+const FUNCTIONS: FunctionExports = &[
+    export_c_func!(NSStringFromRange(_)),
+    export_c_func!(NSIntersectionRange(_, _)),
+];
