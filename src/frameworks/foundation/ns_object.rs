@@ -52,6 +52,10 @@ pub const CLASSES: ClassExports = objc_classes! {
     env.objc.class_is_subclass_of(this, class)
 }
 
++ (bool)conformsToProtocol:(id)protocol {
+    env.objc.class_conforms_to_protocol(this, protocol, &env.mem)
+}
+
 // See the instance method section for the normal versions of these.
 + (id)retain {
     this // classes are not refcounted
@@ -88,7 +92,9 @@ pub const CLASSES: ClassExports = objc_classes! {
 
 + (id)instanceMethodSignatureForSelector:(SEL)sel {
     // TODO: support `host` method signatures
-    let sig = *env.objc.class_get_method_signature(this, sel).unwrap();
+    let Some(&sig) = env.objc.class_get_method_signature(this, sel) else {
+        return nil;
+    };
     log_dbg!("instanceMethodSignatureForSelector: '{}' -> {:?}", sel.as_str(&env.mem), env.mem.cstr_at_utf8(sig));
     msg_class![env; NSMethodSignature signatureWithObjCTypes:sig]
 }
@@ -257,8 +263,18 @@ forUndefinedKey:(id)key { // NSString*
     env.objc.object_has_method(&env.mem, this, selector)
 }
 
+- (bool)conformsToProtocol:(id)protocol {
+    let class = ObjC::read_isa(this, &env.mem);
+    env.objc.class_conforms_to_protocol(class, protocol, &env.mem)
+}
+
 - (ConstVoidPtr)methodForSelector:(SEL)selector {
     method_for_selector(env, ObjC::read_isa(this, &env.mem), selector)
+}
+
+- (id)methodSignatureForSelector:(SEL)selector {
+    let class = ObjC::read_isa(this, &env.mem);
+    msg![env; class instanceMethodSignatureForSelector:selector]
 }
 
 - (id)performSelector:(SEL)sel {

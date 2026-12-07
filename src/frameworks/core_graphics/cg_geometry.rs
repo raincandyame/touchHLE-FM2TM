@@ -16,8 +16,24 @@ use crate::mem::SafeRead;
 use crate::Environment;
 
 fn parse_tuple(s: &str) -> Result<(f32, f32), ()> {
-    let (a, b) = s.split_once(", ").ok_or(())?;
-    Ok((a.parse().map_err(|_| ())?, b.parse().map_err(|_| ())?))
+    // Apple's parsing tolerates any amount of whitespace (or none) around the
+    // separator. That matters in practice: the sprite-sheet .plist files
+    // produced by tools like TexturePacker/Zwoptex write "{0,421}" with no
+    // space, and the cocos2d library parses them with CGRectFromString().
+    let (a, b) = s.split_once(',').ok_or(())?;
+    Ok((
+        a.trim().parse().map_err(|_| ())?,
+        b.trim().parse().map_err(|_| ())?,
+    ))
+}
+
+/// Strip the outer braces of e.g. `{1, 2}`, tolerating surrounding whitespace.
+fn strip_braces(s: &str) -> Result<&str, ()> {
+    s.trim()
+        .strip_prefix('{')
+        .ok_or(())?
+        .strip_suffix('}')
+        .ok_or(())
 }
 
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
@@ -45,8 +61,7 @@ impl GuestArg for CGPoint {
 impl std::str::FromStr for CGPoint {
     type Err = ();
     fn from_str(s: &str) -> Result<CGPoint, ()> {
-        let s = s.strip_prefix('{').ok_or(())?.strip_suffix('}').ok_or(())?;
-        let (x, y) = parse_tuple(s)?;
+        let (x, y) = parse_tuple(strip_braces(s)?)?;
         Ok(CGPoint { x, y })
     }
 }
@@ -120,8 +135,7 @@ impl GuestArg for CGSize {
 impl std::str::FromStr for CGSize {
     type Err = ();
     fn from_str(s: &str) -> Result<CGSize, ()> {
-        let s = s.strip_prefix('{').ok_or(())?.strip_suffix('}').ok_or(())?;
-        let (w, h) = parse_tuple(s)?;
+        let (w, h) = parse_tuple(strip_braces(s)?)?;
         Ok(CGSize {
             width: w,
             height: h,
@@ -201,14 +215,13 @@ impl GuestArg for CGRect {
 impl std::str::FromStr for CGRect {
     type Err = ();
     fn from_str(s: &str) -> Result<CGRect, ()> {
-        let s = s
-            .strip_prefix("{{")
-            .ok_or(())?
-            .strip_suffix("}}")
-            .ok_or(())?;
-        let (a, b) = s.split_once("}, {").ok_or(())?;
-        let (x, y) = parse_tuple(a)?;
-        let (width, height) = parse_tuple(b)?;
+        // e.g. "{{0, 421}, {57, 57}}", or "{{0,421},{57,57}}" without spaces.
+        let s = strip_braces(s)?;
+        // Splitting on "}," leaves the origin without its closing brace.
+        let (origin, size) = s.split_once("},").ok_or(())?;
+        let origin = origin.trim().strip_prefix('{').ok_or(())?;
+        let (x, y) = parse_tuple(origin)?;
+        let (width, height) = parse_tuple(strip_braces(size)?)?;
         Ok(CGRect {
             origin: CGPoint { x, y },
             size: CGSize { width, height },
@@ -447,3 +460,41 @@ pub const CONSTANTS: ConstantExports = &[
         HostConstant::Custom(|env| env.mem.alloc_and_write(CGRectNull).cast().cast_const()),
     ),
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::{CGPoint, CGRect, CGSize};
+
+    #[test]
+    fn parse_geometry_strings_with_and_without_spaces() {
+        // Apple's format, as produced by NSStringFromCGRect().
+        let spaced: CGRect = "{{0, 421}, {57, 57}}".parse().unwrap();
+        // The format sprite-sheet tools write into .plist files, which cocos2d
+        // parses with CGRectFromString().
+        let unspaced: CGRect = "{{0,421},{57,57}}".parse().unwrap();
+        let expected = CGRect {
+            origin: CGPoint { x: 0.0, y: 421.0 },
+            size: CGSize {
+                width: 57.0,
+                height: 57.0,
+            },
+        };
+        assert_eq!(spaced, expected);
+        assert_eq!(unspaced, expected);
+
+        assert_eq!(
+            "{1.5,-2}".parse::<CGPoint>().unwrap(),
+            CGPoint { x: 1.5, y: -2.0 }
+        );
+        assert_eq!(
+            "{150, 256}".parse::<CGSize>().unwrap(),
+            CGSize {
+                width: 150.0,
+                height: 256.0
+            }
+        );
+
+        assert!("nonsense".parse::<CGRect>().is_err());
+        assert!("{1}".parse::<CGPoint>().is_err());
+    }
+}

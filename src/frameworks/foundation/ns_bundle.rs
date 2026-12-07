@@ -13,6 +13,7 @@ use crate::frameworks::core_foundation::cf_bundle::{
 use crate::frameworks::foundation::ns_string::{
     from_rust_string, to_rust_string, NSUTF8StringEncoding,
 };
+use crate::fs::{FsNodeType, GuestPath};
 use crate::mem::{ConstVoidPtr, MutPtr, Ptr};
 use crate::objc::{
     autorelease, id, msg, msg_class, nil, objc_classes, release, retain, Class, ClassExports,
@@ -387,13 +388,33 @@ fn path_for_resource_helper(
         path = msg![env; path stringByAppendingPathComponent:directory];
     }
     path = msg![env; path stringByAppendingPathComponent:name];
-    if extension != nil {
+    // FlyMe2theMoon also looks up bundled sound files by their stem alone.
+    let allow_stem_match = env.bundle.bundle_identifier() == "com.mihoyo.flyme2themoon"
+        && (extension == nil || to_rust_string(env, extension).is_empty());
+    if extension != nil && !allow_stem_match {
         path = msg![env; path stringByAppendingPathExtension:extension];
     }
     let file_manager: id = msg_class![env; NSFileManager defaultManager];
     let file_exists: bool = msg![env; file_manager fileExistsAtPath:path];
     if file_exists {
         return path;
+    }
+    if allow_stem_match {
+        let path = to_rust_string(env, path);
+        if let Some((directory, stem)) = GuestPath::new(&path).parent_and_file_name() {
+            let prefix = format!("{stem}.");
+            let fallback = env.fs.enumerate_with_types(directory).ok().and_then(|entries| {
+                entries
+                    .filter(|(name, kind)| matches!(kind, FsNodeType::File) && name.starts_with(&prefix))
+                    .map(|(name, _)| name)
+                    .min()
+                    .map(|name| directory.join(name))
+            });
+            if let Some(fallback) = fallback {
+                let string = from_rust_string(env, fallback.as_str().to_owned());
+                return autorelease(env, string);
+            }
+        }
     }
     nil
 }

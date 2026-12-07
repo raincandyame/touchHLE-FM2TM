@@ -8,6 +8,8 @@
 use crate::frameworks::core_graphics::{CGFloat, CGPoint, CGRect, CGSize};
 use crate::objc::{id, msg, msg_class, objc_classes, ClassExports, TrivialHostObject};
 
+pub(super) const STATUS_BAR_HEIGHT: f32 = 20.0;
+
 #[derive(Default)]
 pub struct State {
     main_screen: Option<id>,
@@ -61,7 +63,6 @@ pub const CLASSES: ClassExports = objc_classes! {
 - (CGRect)applicationFrame {
     // FIXME: Does this change depending on the status bar orientation?
     let mut bounds: CGRect = msg![env; this bounds];
-    const STATUS_BAR_HEIGHT: f32 = 20.0;
     if !env.framework_state.uikit.ui_application.status_bar_hidden {
         bounds.origin.y += STATUS_BAR_HEIGHT;
         bounds.size.height -= STATUS_BAR_HEIGHT;

@@ -19,7 +19,7 @@ use crate::mach_o::MachO;
 use crate::mem::{guest_size_of, ConstPtr, ConstVoidPtr, GuestUSize, Mem, MutPtr, Ptr, SafeRead};
 use crate::Environment;
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 
 /// Generic pointer to an Objective-C class or metaclass.
 ///
@@ -40,6 +40,7 @@ pub(super) struct ClassHostObject {
     pub(super) superclass: Class,
     pub(super) methods: HashMap<SEL, IMP>,
     pub(super) guest_method_signatures: HashMap<SEL, ConstPtr<u8>>,
+    protocols: HashSet<String>,
     /// Maps ivar name to a tuple of an offset (as pointer) and an alignment.
     /// (Alignment is used during ivar reconciliation.)
     pub(super) ivars: HashMap<String, (ConstPtr<GuestUSize>, u32)>,
@@ -109,12 +110,27 @@ struct class_rw_t {
     _reserved: u32,
     name: ConstPtr<u8>,
     base_methods: ConstPtr<method_list_t>,
-    _base_protocols: ConstVoidPtr, // protocol list (TODO)
+    base_protocols: ConstPtr<protocol_list_t>,
     ivars: ConstPtr<ivar_list_t>,
     _weak_ivar_layout: u32,
     _base_properties: ConstVoidPtr, // property list (TODO)
 }
 unsafe impl SafeRead for class_rw_t {}
+
+#[repr(C, packed)]
+struct protocol_list_t {
+    count: GuestUSize,
+}
+unsafe impl SafeRead for protocol_list_t {}
+
+/// Prefix of the guest protocol descriptor, before its method lists.
+#[repr(C, packed)]
+struct protocol_t {
+    _isa: Class,
+    name: ConstPtr<u8>,
+    inherited: ConstPtr<protocol_list_t>,
+}
+unsafe impl SafeRead for protocol_t {}
 
 /// The layout of a category in an app binary.
 ///
@@ -390,6 +406,7 @@ impl ClassHostObject {
                 }),
             ),
             guest_method_signatures: HashMap::default(),
+            protocols: HashSet::new(),
             // maybe this should be 0 for NSObject? does it matter?
             instance_start: size,
             instance_size: size,
@@ -407,6 +424,7 @@ impl ClassHostObject {
             instance_size,
             name,
             base_methods,
+            base_protocols,
             ivars,
             ..
         } = mem.read(data);
@@ -419,6 +437,7 @@ impl ClassHostObject {
             superclass,
             methods: HashMap::new(),
             guest_method_signatures: HashMap::new(),
+            protocols: HashSet::new(),
             instance_start,
             instance_size,
             ivars: HashMap::new(),
@@ -429,11 +448,36 @@ impl ClassHostObject {
             host_object.add_methods_from_bin(base_methods, mem, objc);
         }
 
+        host_object.add_protocols_from_bin(base_protocols, mem);
+
         if !ivars.is_null() {
             host_object.add_ivars_from_bin(ivars, mem);
         }
 
         host_object
+    }
+
+    fn add_protocols_from_bin(&mut self, list: ConstPtr<protocol_list_t>, mem: &Mem) {
+        if list.is_null() {
+            return;
+        }
+        let protocol_list_t { count } = mem.read(list);
+        let entries: ConstPtr<ConstPtr<protocol_t>> = (list + 1).cast();
+        for i in 0..count {
+            let entry = mem.read(entries + i);
+            if entry.is_null() {
+                continue;
+            }
+            let protocol_t { name, inherited, .. } = mem.read(entry);
+            if name.is_null() {
+                continue;
+            }
+            if let Ok(name) = mem.cstr_at_utf8(name) {
+                if self.protocols.insert(name.to_owned()) {
+                    self.add_protocols_from_bin(inherited, mem);
+                }
+            }
+        }
     }
 
     // See methods.rs for binary method parsing
@@ -914,6 +958,7 @@ impl ObjC {
                         superclass: nil,
                         methods: Default::default(),
                         guest_method_signatures: Default::default(),
+                        protocols: Default::default(),
                         instance_start: Default::default(),
                         instance_size: Default::default(),
                         ivars: Default::default(),
@@ -941,6 +986,28 @@ impl ObjC {
                 *self.borrow_mut::<ClassHostObject>(class) = host_obj;
             }
         }
+    }
+
+    pub fn class_conforms_to_protocol(&self, mut class: Class, protocol: id, mem: &Mem) -> bool {
+        if protocol == nil {
+            return false;
+        }
+        let protocol_t { name, .. } = mem.read(protocol.cast());
+        if name.is_null() {
+            return false;
+        }
+        let Ok(name) = mem.cstr_at_utf8(name) else {
+            return false;
+        };
+
+        while class != nil {
+            let object: &ClassHostObject = self.borrow(class);
+            if object.protocols.contains(name) {
+                return true;
+            }
+            class = object.superclass;
+        }
+        false
     }
 
     pub fn class_is_subclass_of(&self, class: Class, superclass: Class) -> bool {
